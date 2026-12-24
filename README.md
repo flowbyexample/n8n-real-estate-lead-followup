@@ -42,8 +42,8 @@ Expected results are in `TEST-PROOF.md`.
 
 ## Test data
 
-All data is fictional. Emails use `example.com`, a reserved domain. Phone numbers use the UK range 07700 900000–900999, which Ofcom keeps for drama and never allocates ([Ofcom](https://www.ofcom.org.uk/phones-telecoms-and-internet/information-for-industry/numbering/numbers-for-drama)).
+All data is fictional. Emails use `example.com`, a reserved domain. Phone numbers use the UK range 07700 900000–900999, which Ofcom keeps for drama and never allocates ([Ofcom](https://www.ofcom.org.uk/phones-and-broadband/phone-numbers/numbers-for-drama)).
 
 ## Licence
 
-Proposed: MIT (owner to confirm before publishing).
+Licensed under the [MIT License](LICENSE).
