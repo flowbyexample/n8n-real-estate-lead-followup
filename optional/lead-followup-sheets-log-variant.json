@@ -1,0 +1,594 @@
+{
+  "name": "Real estate lead follow-up (with human approval + Google Sheets log)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Real estate lead follow-up with human approval\n\n### How it works\nFor real estate agents who get repeat or messy inquiries. The workflow takes incoming leads, cleans them and sorts them into four routes. New leads get a drafted reply that waits for an agent's approval. Leads with missing details become a task, repeat inquiries for the same property are skipped (a corrected re-send replaces the incomplete one), and malformed data goes to manual review. Approved drafts land in a dry-run outbox: nothing is sent.\n\n### Setup\n1. No credentials needed. Click **Execute workflow** to run it with the built-in fictional leads.\n2. To approve a draft, open **Settings** and add lead IDs to `approved_ids`, for example `[\"lead-002\"]`, then run again.\n\n### Customization\n- Replace **Incoming leads (fictional)** with your form, CRM or inbox trigger.\n- Replace **Outbox (dry run, not sent)** with your email node, after testing.\n\n**Limits:** duplicates are only detected within one run, approval is a manual ID list, and there is no email node. Tested on n8n 1.123.112 and 2.50.20 (self-hosted). Sample data is fictional (example.com, Ofcom drama phone numbers).",
+        "width": 480,
+        "height": 700,
+        "color": 1
+      },
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -80
+      ],
+      "id": "overview"
+    },
+    {
+      "parameters": {
+        "content": "## Settings and sample data\nSet approved lead IDs here. The sample node holds 9 fictional leads so you can test without credentials.",
+        "width": 600,
+        "height": 300,
+        "color": 7
+      },
+      "name": "Note settings",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        160
+      ],
+      "id": "note-settings"
+    },
+    {
+      "parameters": {
+        "content": "## Validate and route\nCleans email and phone, checks required fields, finds duplicates per contact and property, and sends each lead down one route.",
+        "width": 440,
+        "height": 380,
+        "color": 7
+      },
+      "name": "Note validate",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        600,
+        160
+      ],
+      "id": "note-validate"
+    },
+    {
+      "parameters": {
+        "content": "## Draft and human approval\nNew leads get a drafted reply. Only IDs listed in Settings reach the dry-run outbox; the rest wait.",
+        "width": 900,
+        "height": 420,
+        "color": 7
+      },
+      "name": "Note approval",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1080,
+        -100
+      ],
+      "id": "note-approval"
+    },
+    {
+      "parameters": {
+        "content": "## Tasks, duplicates and review\nIncomplete leads become agent tasks, repeat inquiries are skipped, and malformed data is flagged for a person.",
+        "width": 440,
+        "height": 540,
+        "color": 7
+      },
+      "name": "Note other routes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1080,
+        360
+      ],
+      "id": "note-other-routes"
+    },
+    {
+      "parameters": {},
+      "name": "Start test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "id": "start"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-approved",
+              "name": "approved_ids",
+              "value": "[]",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ],
+      "id": "settings"
+    },
+    {
+      "parameters": {
+        "jsCode": "// FICTIONAL test data only. No real people, no real addresses.\n// Emails use example.com (reserved). Phones use Ofcom's drama range 07700 900000-900999 (never allocated).\nconst leads = [\n  { id: 'lead-001', name: 'Emma Visser',    email: 'emma.visser@example.com',  phone: '+44 7700 900001', property: 'Keizersgracht 12 (demo)', message: 'Is a viewing possible this week?' },\n  { id: 'lead-002', name: 'Daan de Boer',   email: 'daan.deboer@example.com',  phone: '+44 7700 900002', property: 'Parklaan 8 (demo)',       message: 'What is the asking price?' },\n  { id: 'lead-003', name: 'Emma Visser',    email: 'EMMA.VISSER@example.com ', phone: '+447700900001',    property: 'Keizersgracht 12 (demo)', message: 'Sent my question twice, sorry!' },\n  { id: 'lead-004', name: 'Sanne Jansen',   email: '',                         phone: '+44 7700 900004', property: 'Dorpsstraat 3 (demo)',    message: 'Please call me back.' },\n  { id: 'lead-005', name: 'Mark Bakker',    email: 'mark.bakker@example',      phone: '',                property: 'Havenweg 21 (demo)',      message: 'Interested in the garden.' },\n  { id: 'lead-006', name: 'Lotte Smit',     email: 'lotte.smit@example.com',   phone: '+44 7700 900006', property: '',                         message: 'Do you have anything similar?' },\n  { id: 'lead-008', name: 'Emma Visser',    email: 'emma.visser@example.com',  phone: '+44 7700 900001', property: 'Parklaan 8 (demo)',       message: 'Also interested in this one.' },\n  { id: 'lead-009', name: 'Lotte Smit',     email: 'lotte.smit@example.com',   phone: '+44 7700 900006', property: 'Molenweg 5 (demo)',       message: 'Sorry, forgot the address: Molenweg 5.' },\n  { id: 'lead-007', name: 'Broken form',    email: { unexpected: true },       phone: null,              property: 'Test (demo)',             message: 'Malformed data from a web form' },\n];\nreturn leads.map(l => ({ json: l }));"
+      },
+      "name": "Incoming leads (fictional)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ],
+      "id": "incoming-leads-(fictional)"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalise, check required fields, detect duplicates, catch errors per lead.\n// Scope: duplicates are detected within ONE run (batch). Cross-run dedupe needs a database or sheet.\nconst out = [];\nfor (const item of $input.all()) {\n  const l = { ...item.json };\n  try {\n    l.emailNorm = (l.email || '').trim().toLowerCase();\n    l.phoneNorm = (l.phone || '').replace(/[^0-9+]/g, '');\n    l.propertyNorm = (l.property || '').trim().toLowerCase();\n    const missing = [];\n    if (!l.name) missing.push('name');\n    if (!l.emailNorm) missing.push(l.phoneNorm ? 'email (phone only: call back)' : 'email and phone');\n    if (l.emailNorm && !/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(l.emailNorm)) missing.push('valid email');\n    if (!l.property) missing.push('property');\n    l.contactKey = l.emailNorm || l.phoneNorm;\n    if (missing.length) { l.status = 'missing_info'; l.missing = missing; }\n    else { l.status = 'new'; }\n  } catch (err) {\n    l.status = 'error';\n    l.error = String(err);\n  }\n  out.push(l);\n}\n// Same contact + same property = duplicate. Same contact, other property = a new lead.\nconst firstComplete = new Map();\nfor (const l of out) {\n  if (l.status !== 'new') continue;\n  const key = l.contactKey + '|' + l.propertyNorm;\n  if (firstComplete.has(key)) { l.status = 'duplicate'; l.duplicateOf = firstComplete.get(key); }\n  else firstComplete.set(key, l.id);\n}\n// An incomplete lead that was later re-sent complete is superseded, not turned into a task.\nfor (const l of out) {\n  if (l.status !== 'missing_info' || !l.contactKey) continue;\n  const later = out.find(o => o.status === 'new' && o.contactKey === l.contactKey && out.indexOf(o) > out.indexOf(l));\n  if (later) { l.status = 'duplicate'; l.duplicateOf = later.id + ' (corrected version)'; }\n}\nreturn out.map(l => ({ json: l }));"
+      },
+      "name": "Validate and dedupe",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ],
+      "id": "validate-and-dedupe"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "New lead",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "new",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "New lead"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "Missing info",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "missing_info",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Missing info"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "Duplicate",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "duplicate",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Duplicate"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Needs review"
+        }
+      },
+      "name": "Route by status",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        880,
+        300
+      ],
+      "id": "route"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Draft a reply. Nothing is sent here.\nreturn $input.all().map(item => {\n  const l = item.json;\n  const first = l.name.split(' ')[0];\n  l.draftSubject = `Re: ${l.property}`;\n  l.draftBody = `Hi ${first},\\n\\nThanks for your message about ${l.property}. ` +\n    `I'd be happy to help. Which day suits you for a call or viewing?\\n\\nKind regards,\\nThe demo agency`;\n  return { json: l };\n});"
+      },
+      "name": "Draft reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        100
+      ],
+      "id": "draft-reply"
+    },
+    {
+      "parameters": {
+        "jsCode": "// HUMAN APPROVAL: reads the approved lead IDs from the Settings node.\n// Only approved drafts can reach the outbox. Everything else waits.\nconst APPROVED = $('Settings').first().json.approved_ids || [];\nreturn $input.all().map(item => ({ json: { ...item.json, approved: APPROVED.includes(item.json.id) } }));"
+      },
+      "name": "Human approval",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        100
+      ],
+      "id": "human-approval"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "appr",
+              "leftValue": "={{ $json.approved }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        100
+      ],
+      "id": "approved"
+    },
+    {
+      "parameters": {
+        "jsCode": "// DRY RUN: this is where an email node would go. Nothing is sent.\nreturn $input.all().map(item => ({ json: {\n  id: item.json.id, to: item.json.emailNorm, subject: item.json.draftSubject,\n  body: item.json.draftBody, sent: false, mode: 'DRY RUN - not sent'\n} }));"
+      },
+      "name": "Outbox (dry run, not sent)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        0
+      ],
+      "id": "outbox-(dry-run,-not-sent)"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(item => ({ json: {\n  id: item.json.id, status: 'Waiting for approval', subject: item.json.draftSubject\n} }));"
+      },
+      "name": "Waiting for approval",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        200
+      ],
+      "id": "waiting-for-approval"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Internal task for the agent: complete the lead before anyone replies.\nreturn $input.all().map(item => ({ json: {\n  id: item.json.id, name: item.json.name, task: `Complete missing: ${item.json.missing.join(', ')}`\n} }));"
+      },
+      "name": "Task: complete lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        460
+      ],
+      "id": "task:-complete-lead"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(item => ({ json: {\n  id: item.json.id, skipped: true, reason: `Duplicate of ${item.json.duplicateOf}`\n} }));"
+      },
+      "name": "Skip duplicate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        620
+      ],
+      "id": "skip-duplicate"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(item => ({ json: {\n  id: item.json.id, needsReview: true, error: item.json.error || 'Unknown status'\n} }));"
+      },
+      "name": "Needs manual review",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        780
+      ],
+      "id": "needs-manual-review"
+    },
+    {
+      "id": "fmt-sheets",
+      "name": "Format log row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Builds one row per approved draft for the Google Sheets log. No email is sent.\nconst ranAt = new Date().toISOString();\nreturn $input.all().map(item => ({ json: {\n  logged_at: ranAt,\n  lead_id: item.json.id,\n  to: item.json.to,\n  subject: item.json.subject,\n  status: 'approved_draft_not_sent',\n  workflow_execution: $execution.id,\n} }));"
+      }
+    },
+    {
+      "id": "gsheets",
+      "name": "Log to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2220,
+        0
+      ],
+      "disabled": true,
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Approved leads"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "sheets-fail",
+      "name": "Sheets log failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2440,
+        160
+      ],
+      "parameters": {
+        "jsCode": "// Runs only if the Google Sheets append fails. Nothing is retried automatically.\nreturn $input.all().map(item => ({ json: {\n  lead_id: item.json.lead_id, status: 'sheets_log_failed',\n  error: (item.json.error && (item.json.error.message || item.json.error)) || 'unknown error',\n  action: 'Check credentials, spreadsheet ID and that the sheet has the header row.',\n} }));"
+      }
+    },
+    {
+      "id": "note-sheets",
+      "name": "Note Sheets",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1960,
+        -180
+      ],
+      "parameters": {
+        "width": 640,
+        "height": 480,
+        "color": 4,
+        "content": "## Optional: log approved drafts to Google Sheets\nOnly approved drafts are logged. Nothing is emailed. The Sheets node is disabled until you add your own credential and spreadsheet ID."
+      }
+    }
+  ],
+  "connections": {
+    "Start test": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Incoming leads (fictional)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Incoming leads (fictional)": {
+      "main": [
+        [
+          {
+            "node": "Validate and dedupe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate and dedupe": {
+      "main": [
+        [
+          {
+            "node": "Route by status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by status": {
+      "main": [
+        [
+          {
+            "node": "Draft reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Task: complete lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Needs manual review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft reply": {
+      "main": [
+        [
+          {
+            "node": "Human approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Human approval": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Outbox (dry run, not sent)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Waiting for approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outbox (dry run, not sent)": {
+      "main": [
+        [
+          {
+            "node": "Format log row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format log row": {
+      "main": [
+        [
+          {
+            "node": "Log to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to Google Sheets": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Sheets log failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "id": "leadfollowupsheets01"
+}

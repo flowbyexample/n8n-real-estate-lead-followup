@@ -2,6 +2,86 @@
   "name": "Real estate lead follow-up (with human approval)",
   "nodes": [
     {
+      "parameters": {
+        "content": "## Real estate lead follow-up with human approval\n\n### How it works\nFor real estate agents who get repeat or messy inquiries. The workflow takes incoming leads, cleans them and sorts them into four routes. New leads get a drafted reply that waits for an agent's approval. Leads with missing details become a task, repeat inquiries for the same property are skipped (a corrected re-send replaces the incomplete one), and malformed data goes to manual review. Approved drafts land in a dry-run outbox: nothing is sent.\n\n### Setup\n1. No credentials needed. Click **Execute workflow** to run it with the built-in fictional leads.\n2. To approve a draft, open **Settings** and add lead IDs to `approved_ids`, for example `[\"lead-002\"]`, then run again.\n\n### Customization\n- Replace **Incoming leads (fictional)** with your form, CRM or inbox trigger.\n- Replace **Outbox (dry run, not sent)** with your email node, after testing.\n\n**Limits:** duplicates are only detected within one run, approval is a manual ID list, and there is no email node. Tested on n8n 1.123.112 and 2.50.20 (self-hosted). Sample data is fictional (example.com, Ofcom drama phone numbers).",
+        "width": 480,
+        "height": 700,
+        "color": 1
+      },
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -80
+      ],
+      "id": "overview"
+    },
+    {
+      "parameters": {
+        "content": "## Settings and sample data\nSet approved lead IDs here. The sample node holds 9 fictional leads so you can test without credentials.",
+        "width": 600,
+        "height": 300,
+        "color": 7
+      },
+      "name": "Note settings",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        160
+      ],
+      "id": "note-settings"
+    },
+    {
+      "parameters": {
+        "content": "## Validate and route\nCleans email and phone, checks required fields, finds duplicates per contact and property, and sends each lead down one route.",
+        "width": 440,
+        "height": 380,
+        "color": 7
+      },
+      "name": "Note validate",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        600,
+        160
+      ],
+      "id": "note-validate"
+    },
+    {
+      "parameters": {
+        "content": "## Draft and human approval\nNew leads get a drafted reply. Only IDs listed in Settings reach the dry-run outbox; the rest wait.",
+        "width": 900,
+        "height": 420,
+        "color": 7
+      },
+      "name": "Note approval",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1080,
+        -100
+      ],
+      "id": "note-approval"
+    },
+    {
+      "parameters": {
+        "content": "## Tasks, duplicates and review\nIncomplete leads become agent tasks, repeat inquiries are skipped, and malformed data is flagged for a person.",
+        "width": 440,
+        "height": 540,
+        "color": 7
+      },
+      "name": "Note other routes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1080,
+        360
+      ],
+      "id": "note-other-routes"
+    },
+    {
       "parameters": {},
       "name": "Start test",
       "type": "n8n-nodes-base.manualTrigger",
@@ -14,13 +94,37 @@
     },
     {
       "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-approved",
+              "name": "approved_ids",
+              "value": "[]",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ],
+      "id": "settings"
+    },
+    {
+      "parameters": {
         "jsCode": "// FICTIONAL test data only. No real people, no real addresses.\n// Emails use example.com (reserved). Phones use Ofcom's drama range 07700 900000-900999 (never allocated).\nconst leads = [\n  { id: 'lead-001', name: 'Emma Visser',    email: 'emma.visser@example.com',  phone: '+44 7700 900001', property: 'Keizersgracht 12 (demo)', message: 'Is a viewing possible this week?' },\n  { id: 'lead-002', name: 'Daan de Boer',   email: 'daan.deboer@example.com',  phone: '+44 7700 900002', property: 'Parklaan 8 (demo)',       message: 'What is the asking price?' },\n  { id: 'lead-003', name: 'Emma Visser',    email: 'EMMA.VISSER@example.com ', phone: '+447700900001',    property: 'Keizersgracht 12 (demo)', message: 'Sent my question twice, sorry!' },\n  { id: 'lead-004', name: 'Sanne Jansen',   email: '',                         phone: '+44 7700 900004', property: 'Dorpsstraat 3 (demo)',    message: 'Please call me back.' },\n  { id: 'lead-005', name: 'Mark Bakker',    email: 'mark.bakker@example',      phone: '',                property: 'Havenweg 21 (demo)',      message: 'Interested in the garden.' },\n  { id: 'lead-006', name: 'Lotte Smit',     email: 'lotte.smit@example.com',   phone: '+44 7700 900006', property: '',                         message: 'Do you have anything similar?' },\n  { id: 'lead-008', name: 'Emma Visser',    email: 'emma.visser@example.com',  phone: '+44 7700 900001', property: 'Parklaan 8 (demo)',       message: 'Also interested in this one.' },\n  { id: 'lead-009', name: 'Lotte Smit',     email: 'lotte.smit@example.com',   phone: '+44 7700 900006', property: 'Molenweg 5 (demo)',       message: 'Sorry, forgot the address: Molenweg 5.' },\n  { id: 'lead-007', name: 'Broken form',    email: { unexpected: true },       phone: null,              property: 'Test (demo)',             message: 'Malformed data from a web form' },\n];\nreturn leads.map(l => ({ json: l }));"
       },
       "name": "Incoming leads (fictional)",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        220,
+        440,
         300
       ],
       "id": "incoming-leads-(fictional)"
@@ -33,7 +137,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        440,
+        660,
         300
       ],
       "id": "validate-and-dedupe"
@@ -125,7 +229,7 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
-        660,
+        880,
         300
       ],
       "id": "route"
@@ -138,20 +242,20 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        900,
+        1120,
         100
       ],
       "id": "draft-reply"
     },
     {
       "parameters": {
-        "jsCode": "// HUMAN APPROVAL: an agent puts the lead IDs they approved in this list.\n// Only approved drafts can reach the outbox. Everything else waits.\nconst APPROVED = [];\nreturn $input.all().map(item => ({ json: { ...item.json, approved: APPROVED.includes(item.json.id) } }));"
+        "jsCode": "// HUMAN APPROVAL: reads the approved lead IDs from the Settings node.\n// Only approved drafts can reach the outbox. Everything else waits.\nconst APPROVED = $('Settings').first().json.approved_ids || [];\nreturn $input.all().map(item => ({ json: { ...item.json, approved: APPROVED.includes(item.json.id) } }));"
       },
       "name": "Human approval",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1120,
+        1340,
         100
       ],
       "id": "human-approval"
@@ -185,7 +289,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1340,
+        1560,
         100
       ],
       "id": "approved"
@@ -198,7 +302,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1560,
+        1780,
         0
       ],
       "id": "outbox-(dry-run,-not-sent)"
@@ -211,7 +315,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1560,
+        1780,
         200
       ],
       "id": "waiting-for-approval"
@@ -224,8 +328,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        900,
-        300
+        1120,
+        460
       ],
       "id": "task:-complete-lead"
     },
@@ -237,8 +341,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        900,
-        460
+        1120,
+        620
       ],
       "id": "skip-duplicate"
     },
@@ -250,14 +354,25 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        900,
-        620
+        1120,
+        780
       ],
       "id": "needs-manual-review"
     }
   ],
   "connections": {
     "Start test": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
       "main": [
         [
           {
