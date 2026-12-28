@@ -1,56 +1,83 @@
-# n8n Real Estate Lead Follow-Up (demo template)
+# Real Estate Lead Follow-Up
 
-A free n8n demo workflow that checks incoming property inquiries, catches repeat inquiries, turns incomplete ones into tasks, and drafts replies that wait for human approval. **It does not send anything.**
+**An n8n demo by Flow by Example — built to validate, deduplicate and route incoming property inquiries before a human approves a reply.**
 
-> **Demo, not production-ready.** Read "Limits" and "Before live use" first.
+[Download workflow JSON](lead-followup-workflow.json) · [Test evidence](TEST-PROOF.md) · [Release notes](RELEASE-NOTES.md)
 
-## What it does
+> **Status: tested demo, not production-ready.** Fictional data only. No emails are sent, and no credentials are required for the main demo.
 
-The workflow has sticky notes on the canvas explaining each section.
+## See the workflow
 
+```mermaid
+flowchart TD
+    A["9 fictional property inquiries"] --> B["Normalize and validate"]
+    B --> C["Detect duplicates within this run"]
+    C --> D{"Route by status"}
+    D -->|New| E["Draft a reply"]
+    D -->|Missing info| F["Create a follow-up task"]
+    D -->|Duplicate| G["Skip repeat inquiry"]
+    D -->|Invalid| H["Manual review"]
+    E --> I{"Approved lead ID?"}
+    I -->|Yes| J["Dry-run outbox"]
+    I -->|No| K["Wait for approval"]
+```
 
-1. **Incoming leads (fictional)**: 9 sample inquiries, built in so you can test right away.
-2. **Validate and dedupe**: normalises email and phone, checks required fields, catches malformed data.
-3. **Route by status**:
-   - **New lead**: a reply is drafted.
-   - **Missing info**: becomes a task for the agent (for example "phone only: call back").
-   - **Duplicate**: skipped. Same contact + same property counts as a duplicate. Same contact + a different property counts as a new lead. An incomplete inquiry that is later re-sent complete is replaced by the complete one.
-   - **Needs review**: malformed data (for example a broken web form) goes to manual review.
-4. **Human approval**: an agent lists the approved lead IDs in the **Settings** node (`approved_ids`).
-5. **Outbox (dry run, not sent)**: approved drafts end up here with `sent: false`. Everything else waits.
+*Logical diagram of the demo workflow, not a screenshot or live customer integration.*
 
-## Optional: Google Sheets log
+## What it demonstrates
 
-See `optional/SHEETS-OPTION.md`. The main template needs no accounts.
+| Capability | Demonstrated behaviour |
+| --- | --- |
+| Data validation | Normalises email and phone; checks required fields and malformed input |
+| Duplicate detection | Matches contact and property within a batch; keeps a corrected complete inquiry |
+| Exception routing | Separates missing information, repeated inquiries and invalid data |
+| Human control | Routes only approved lead IDs to the simulated outbox |
+| Handover | Importable JSON, annotated workflow, reproducible instructions and recorded test output |
 
-## How to try it
+## Evidence
 
-1. In n8n: **Workflow menu → Import from File** → choose `lead-followup-workflow.json`.
-2. Click **Execute workflow**. With the default empty approval list, nothing reaches the outbox.
-3. Open **Settings**, set `approved_ids` to `["lead-002"]` and run again. Only lead-002 reaches the dry-run outbox.
+The [test proof](TEST-PROOF.md) records four successful dry-run executions on two fresh self-hosted n8n versions (1.123.112 and 2.50.20), dated 27 December 2026.
 
-Expected results are in `TEST-PROOF.md`.
+| Expected routing of nine fictional inquiries | Recorded outcome |
+| --- | ---: |
+| New leads | 4 |
+| Missing information | 2 |
+| Duplicates | 2 |
+| Invalid data requiring review | 1 |
 
-## Limits
+Without approved IDs, nothing reaches the outbox. With only `lead-002` approved, one item reaches the simulated outbox and is **not sent**. Review the recorded output for both versions; n8n Cloud has not been tested.
 
-- **Duplicates are only detected within one run (batch)**, not across runs. Cross-run dedupe needs persistent storage (for example a database or spreadsheet).
-- **Approval is a manual list of lead IDs** in the Settings node. It is not a live approval system.
-- **There is no email node.** The outbox is a dry run.
-- **Tested on n8n 1.123.112 and 2.50.20 (self-hosted, fresh instances).** Not tested on n8n Cloud.
-- The workflow uses Code nodes (JavaScript), so it is not "no-code".
+## Try it yourself
+
+1. Download [lead-followup-workflow.json](lead-followup-workflow.json).
+2. In n8n: **Workflow menu → Import from File**, then choose the file.
+3. Select **Execute workflow**. With the default empty approval list, nothing reaches the outbox.
+4. In the **Settings** node, set `approved_ids` to `["lead-002"]` and run again. Only that inquiry reaches the dry-run outbox.
+
+Optional: [Google Sheets logging instructions](optional/SHEETS-OPTION.md). The main demo does not need external accounts.
+
+## What this demo does not do
+
+- It is not a live CRM, email or web form integration.
+- Duplicates are only detected within one execution, not across runs.
+- Approval uses a manual list of IDs, not a live approval interface.
+- The outbox is simulated, with `sent: false`; there is no email-sending node.
+- The workflow uses JavaScript Code nodes; it is not entirely no-code.
 
 ## Before live use
 
-- Replace the sample-data node with your own trigger (web form, CRM or email inbox).
-- Add persistent storage for cross-run dedupe.
-- Replace the approval list with a real approval step (for example a form or a chat button).
-- Add your email node after the approval gate, and test with your own test addresses first.
-- Check privacy rules (GDPR/AVG) for storing and processing inquiry data.
+Replace the sample-data node with the intended trigger, add persistent deduplication storage, implement a real approval mechanism, add and safely test the sending integration, and review privacy and data retention requirements. Integration-specific testing and acceptance criteria must be agreed before deployment.
 
-## Test data
+## Work with Flow by Example
 
-All data is fictional. Emails use `example.com`, a reserved domain. Phone numbers use the UK range 07700 900000–900999, which Ofcom keeps for drama and never allocates ([Ofcom](https://www.ofcom.org.uk/phones-and-broadband/phone-numbers/numbers-for-drama)).
+We are a new Netherlands-based, AI-assisted n8n project focused on small, clearly scoped workflow audits, repairs and implementations for automation agencies. This repository is a technical demo, not a client case study.
 
-## Licence
+Interested in a white-label pilot? Email **[flowbyexample@gmail.com](mailto:flowbyexample@gmail.com)** with a brief description of one workflow, the expected outcome and a sanitized example of the problem. We work asynchronously in writing and agree scope, access, price and test criteria before starting.
 
-Licensed under the [MIT License](LICENSE).
+Please do not send passwords, API keys or personal customer data.
+
+## Test data and licence
+
+All data is fictional. Emails use `example.com`, a reserved domain. Phone numbers use the UK range 07700 900000–900999, reserved by [Ofcom](https://www.ofcom.org.uk/phones-and-broadband/phone-numbers/numbers-for-drama).
+
+The demo is released under the [MIT License](LICENSE).
